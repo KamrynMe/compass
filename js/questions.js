@@ -5,11 +5,14 @@ const ORIGINAL_QUESTIONS = [
   { id: 'q8',  pillar: 'prerequisite', anchor: true,  emoji: '🛏️',
     text: 'Did you seal off, prime, and protect your sleep window?',
     note: 'Melatonin, light, wind-down.' },
+  { id: 'q30', pillar: 'prerequisite', anchor: true,  emoji: '🙏',
+    text: 'How was your quality of prayer today?',
+    note: 'Time lingering with Jehovah.' },
+  { id: 'q1',  pillar: 'prerequisite', anchor: true,  emoji: '📖',
+    text: 'Did you read and meditate on the text?',
+    note: "Daily Text read, meditated on, and applied to today's outlook." },
 
   // SPIRITUAL
-  { id: 'q1',  pillar: 'spiritual', anchor: true,  emoji: '📖',
-    text: 'Did you do the text?',
-    note: "Daily Text read, meditated on, and applied to today's outlook." },
   { id: 'q2',  pillar: 'spiritual', anchor: true,  emoji: '📚',
     text: 'Did you read and meditate on meeting preparation?',
     note: 'Watchtower (Sun), CBS (Thu), CLAM (Tue) — whichever is next.' },
@@ -33,7 +36,7 @@ const ORIGINAL_QUESTIONS = [
   { id: 'q9',  pillar: 'health', anchor: true,  emoji: '🍗',
     text: 'Are you eating healthily?',
     note: 'Huel + Berries base. Fasted window honored. Gut health.' },
-  { id: 'q10', pillar: 'health', anchor: false, emoji: '⛹🏽‍♂️',
+  { id: 'q10', pillar: 'health', anchor: true,  emoji: '🏋️‍♂️',
     text: 'Are you getting stronger and more capable?',
     note: 'Training completed. Hot/cold exposure.' },
   { id: 'q27', pillar: 'health', anchor: true,  emoji: '🧹',
@@ -71,8 +74,8 @@ const ORIGINAL_QUESTIONS = [
     text: 'Is what can be reliably automated, automated?',
     note: 'One system to build or refine this week.' },
 
-  // ENJOYMENT — athleticism slotted in as Essential
-  { id: 'q29', pillar: 'enjoyment', anchor: true,  emoji: '🏀',
+  // ENJOYMENT
+  { id: 'q29', pillar: 'enjoyment', anchor: false, emoji: '🏀',
     text: 'Have I enjoyed athleticism?',
     note: 'Stay active and capable — play, move, push.' },
   { id: 'q19', pillar: 'enjoyment', anchor: false, emoji: '🫂',

@@ -67,6 +67,29 @@ function buildVariableCatalog(records) {
   if (Array.isArray(records) && records.length) {
     const sortedAsc = records.slice().sort((a, b) => a.date.localeCompare(b.date));
     const baseVars = vars.slice();
+    function makeMA(daysWindow) {
+      return (v) => ({
+        id: `avg${daysWindow}:${v.id}`,
+        name: `${v.name} (${daysWindow}d avg)`,
+        group: `${v.group} (${daysWindow}d)`,
+        get: (record) => {
+          const end = new Date(record.date + 'T00:00:00');
+          const start = new Date(end);
+          start.setDate(start.getDate() - (daysWindow - 1));
+          const startISO = start.toISOString().slice(0, 10);
+          let sum = 0, count = 0;
+          for (const r of sortedAsc) {
+            if (r.date < startISO || r.date > record.date) continue;
+            const val = v.get(r);
+            if (val == null || isNaN(val)) continue;
+            sum += val;
+            count++;
+          }
+          return count ? sum / count : null;
+        },
+      });
+    }
+    for (const v of baseVars) vars.push(makeMA(7)(v));
     for (const v of baseVars) {
       vars.push({
         id: 'avg30:' + v.id,

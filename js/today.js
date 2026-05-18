@@ -65,7 +65,12 @@ async function renderDayEditor(record, opts = {}) {
   // Find next incomplete unlocked goal — first goal in QUESTIONS order
   // (which already includes customs in their inserted positions) with value === 0.
   function _nextGoal(uSet) {
-    for (const q of QUESTIONS) {
+    // Essentials first, then everything else, both in canonical order.
+    const ordered = [
+      ...QUESTIONS.filter((q) => q.anchor),
+      ...QUESTIONS.filter((q) => !q.anchor),
+    ];
+    for (const q of ordered) {
       if (!uSet.has(q.id)) continue;
       const v = record.questions[q.id]?.value ?? 0;
       if (v === 0) return q;
@@ -125,6 +130,12 @@ async function renderDayEditor(record, opts = {}) {
       }
     }
     fitMomentumText(momCard);
+    // Live Best — if today's score beats the stored best, bump the tile.
+    try {
+      const newBest = await computeBestScore(record.date);
+      const bestEl = wrap.querySelector('#ed-best');
+      if (bestEl) bestEl.textContent = newBest.toLocaleString();
+    } catch (_) {}
   }
   // Expose so slider input handler can call it
   wrap._refreshMomentum = refreshMomentum;
@@ -141,7 +152,6 @@ async function renderDayEditor(record, opts = {}) {
     </div>
     <div class="proj-row">
       <div class="proj-line"><span class="proj-label">Unlocked:</span> ${unlockedCount} / ${QUESTIONS.length}</div>
-      <div class="proj-line"><span class="proj-label">Fastest possible:</span> <span id="proj-fast">${proj.fastestText}</span></div>
       ${proj.compareHtml || ''}
     </div>
     <div class="score-tick-row" id="ed-tick">Next per-habit −1 in <span id="ed-tick-val">—</span></div>
@@ -281,7 +291,7 @@ async function renderDayEditor(record, opts = {}) {
       const days5 = (_e && typeof _e === 'object') ? (_e.daysAt50 || 0) : 0;
       const tier = days5 >= 5 ? 'high' : days5 >= 3 ? 'mid' : 'low';
       const row = document.createElement('div');
-      row.className = 'q' + (qrec.value > 0 ? ' checked' : '') + (isUnlocked ? '' : ' locked');
+      row.className = 'q' + (qrec.value > 0 ? ' checked' : '') + (isUnlocked ? '' : ' locked') + (q.anchor ? ' anchor' : '');
       row.dataset.qid = q.id;
       row.innerHTML = `
         <div class="q-body">
@@ -326,9 +336,12 @@ async function renderDayEditor(record, opts = {}) {
       slider.addEventListener('pointerdown', () => { preInputZero = qrec.value === 0; });
       slider.addEventListener('change', async () => {
         const isNowZero = qrec.value === 0;
-        if (preInputZero && !isNowZero) { playCheckSound(); flashCheck(row); }
-        else if (!preInputZero && isNowZero) { playUncheckSound(); }
-        else if (qrec.value > 0) { playCheckSound(); flashCheck(row); }
+        if (isNowZero) {
+          playUncheckSound();
+        } else {
+          playCheckSound();
+          flashCheck(row);
+        }
         preInputZero = isNowZero;
       });
       // Double-tap the row text to toggle 0 ↔ 100 (quick check off).
@@ -655,10 +668,10 @@ function _lerpHex(a, b, t) {
 
 async function computeBestScore(dateISO) {
   const all = await getAllDays();
-  const past = all.filter((r) => r.date < dateISO);
-  if (!past.length) return 99;
+  // Include TODAY in the comparison so Best becomes dynamic when you beat it.
+  if (!all.length) return 99;
   let best = 0;
-  for (const r of past) {
+  for (const r of all) {
     const s = (await scoreForRecord(r)).score;
     if (s > best) best = s;
   }
@@ -670,23 +683,19 @@ async function computeBestScore(dateISO) {
 //   momentum = (avgLastN / top2Avg) × ((today + yesterday)/2 / top2Avg)
 //   1 = (avgLastN / top2Avg) × ((today + yesterday)/2 / top2Avg)
 //   today = 2 × top2Avg² / avgLastN − yesterday
+// Score to beat = average of the top 5 of the last 7 days (excluding today).
 async function computeScoreToBeat(dateISO) {
   const all = await getAllDays();
   const past = all.filter((r) => r.date < dateISO);
-  const n = Math.min(6, past.length);
-  if (n < 2) return 99;
-  const lastN = past.slice(-n);
+  if (!past.length) return 99;
+  const last7 = past.slice(-7);
   const scores = [];
-  for (const r of lastN) scores.push((await scoreForRecord(r)).score);
-  const sumLastN = scores.reduce((s, x) => s + x, 0);
-  const avgLastN = sumLastN / n;
-  const sortedDesc = [...scores].sort((a, b) => b - a);
-  const top2 = sortedDesc.slice(0, 2);
-  const top2Avg = top2.length ? top2.reduce((s, x) => s + x, 0) / top2.length : 0;
-  const yesterdayScore = scores.length ? scores[scores.length - 1] : 0;
-  if (top2Avg === 0 || avgLastN === 0) return 99;
-  const todayNeeded = 2 * (top2Avg * top2Avg) / avgLastN - yesterdayScore;
-  return Math.max(99, Math.ceil(todayNeeded));
+  for (const r of last7) scores.push((await scoreForRecord(r)).score);
+  scores.sort((a, b) => b - a);
+  const top = scores.slice(0, Math.min(5, scores.length));
+  if (!top.length) return 99;
+  const avg = top.reduce((s, x) => s + x, 0) / top.length;
+  return Math.max(99, Math.ceil(avg));
 }
 
 // Steps-remaining helper for parallel-category logic.

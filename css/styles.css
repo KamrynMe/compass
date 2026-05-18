@@ -1048,6 +1048,12 @@ body.settings-menu-open #tabbar { display: none; }
 .streak-bonus { font-size: 12px; margin-top: 6px; }
 
 /* Achievement / month badges */
+.badge-block { display: inline-flex; flex-direction: column; align-items: center; padding: 6px 8px; }
+.badge-block.unclaimed .badge-svg { filter: grayscale(1) brightness(0.7); opacity: 0.55; }
+.badge-block.unclaimed .badge-label { opacity: 0.6; }
+.badge-block .badge-label { font-size: 12px; margin-bottom: 4px; font-weight: 700; color: var(--ink2); }
+.badge-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+
 .badge-pill {
   display: inline-block;
   padding: 5px 10px;
@@ -1204,15 +1210,20 @@ body.settings-menu-open #tabbar { display: none; }
 
 /* Habit slider rows (replaces checkboxes) */
 .q-slider-row {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: 10px;
   margin-top: 10px;
+  width: 100%;
 }
 .q-slider {
-  flex: 1; height: 28px;
+  flex: 1 1 auto; min-width: 0; height: 28px;
   -webkit-appearance: none; appearance: none;
   background: transparent;
   --c: var(--gold);
 }
+.q-slider-row .q-val { flex: 0 0 auto; }
+/* Push the row to occupy the full available width — `.q-body` already does
+   flex:1, so the slider gets the full inner width minus the value badge. */
+.q-body { width: 100%; }
 .q-slider::-webkit-slider-runnable-track {
   height: 6px; border-radius: 3px; background: var(--bg2);
 }

@@ -175,16 +175,24 @@ function setupTabDoubleTap() {
 async function handleTabDoubleTap(id) {
   if (id === 'today') {
     if (location.hash !== '#today') { location.hash = '#today'; await new Promise((r) => setTimeout(r, 60)); }
-    // Scroll to first uncompleted (value 0) unlocked goal
-    const rows = document.querySelectorAll('.q:not(.locked)');
-    for (const row of rows) {
-      const slider = row.querySelector('.q-slider');
-      if (slider && parseInt(slider.value, 10) === 0) {
-        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return;
+    // Toggle: if already at the top, scroll to next uncompleted goal; otherwise top.
+    if (window.scrollY < 80) {
+      // Essentials first, then others.
+      const sliders = Array.from(document.querySelectorAll('.q:not(.locked) .q-slider'));
+      const ordered = [
+        ...sliders.filter((s) => s.closest('.q')?.classList.contains('anchor')),
+        ...sliders.filter((s) => !s.closest('.q')?.classList.contains('anchor')),
+      ];
+      for (const slider of ordered) {
+        if (parseInt(slider.value, 10) === 0) {
+          slider.closest('.q').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
       }
+      showToast('All unlocked goals worked on already!');
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    showToast('All unlocked goals worked on already!');
   } else if (id === 'calendar') {
     if (location.hash !== '#calendar') { location.hash = '#calendar'; await new Promise((r) => setTimeout(r, 60)); }
     const btn = document.getElementById('cal-today');

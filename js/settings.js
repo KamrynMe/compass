@@ -262,7 +262,7 @@ async function renderSettingsView(container) {
   card4.className = 'card card-about';
   card4.innerHTML = `
     <h3>About</h3>
-    <div class="setting-help">Scheduler · <strong>v1.0.0</strong> — built ${new Date().toLocaleDateString()}.<br>Made by Cameron Thomas.<br>All data lives only on this device unless cloud sync is enabled.</div>
+    <div class="setting-help">Scheduler · <strong>v1.0.1</strong> · Updated May 18, 2026.<br>Made by Cameron Thomas.<br>Personal data is stored locally on your device, and cannot be accessed via the internet. Please backup your data regularly to save progress.</div>
   `;
   container.appendChild(card4);
 
@@ -578,32 +578,56 @@ async function renderFeedbackCard(container) {
   const card = document.createElement('div');
   card.className = 'card';
   container.appendChild(card);
-  card.innerHTML = `
-    <h3>Feedback</h3>
-    <div class="setting-help">Have a suggestion, bug, or idea? Send it directly to the dev team.</div>
-    <div id="fb-state">
-      <div class="setting-row">
-        <textarea class="input-text" id="fb-body" placeholder="Type your feedback here…" rows="5" style="min-height:120px;resize:vertical;"></textarea>
-      </div>
-      <div class="row-buttons" style="margin-top:8px;">
-        <button class="btn-primary" id="fb-send" style="flex:1;">Send</button>
-      </div>
-    </div>
-  `;
-  card.querySelector('#fb-send').addEventListener('click', async () => {
-    const body = card.querySelector('#fb-body').value.trim();
-    if (!body) { showToast('Type something first'); return; }
-    try {
-      await submitFeedback(body);
-      card.querySelector('#fb-state').innerHTML = `
-        <div style="text-align:center;font-size:18px;font-weight:700;color:#1ec45a;padding:24px 8px;">
-          Feedback sent! 🎉
+  function renderForm() {
+    card.innerHTML = `
+      <h3>Feedback</h3>
+      <div class="setting-help" style="margin-bottom:8px;font-weight:600;color:var(--ink2);">Send as much feedback as you want, as often as you want. We are here to make the app better!</div>
+      <div id="fb-state">
+        <div class="setting-row">
+          <textarea class="input-text" id="fb-body" placeholder="Type your feedback here…" rows="5" style="min-height:120px;resize:vertical;"></textarea>
         </div>
-      `;
-    } catch (e) {
-      showToast('Send failed: ' + (e.message || 'unknown'));
-    }
-  });
+        <div class="row-buttons" style="margin-top:8px;">
+          <button class="btn-primary" id="fb-send" style="flex:1;">Send</button>
+        </div>
+      </div>
+    `;
+    card.querySelector('#fb-send').addEventListener('click', async () => {
+      const body = card.querySelector('#fb-body').value.trim();
+      if (!body) { showToast('Type something first'); return; }
+      const isAdmin = !!(await getSetting('syncConfig'));
+      const tagged = isAdmin ? '[ADMIN] ' + body : body;
+      try {
+        await submitFeedback(tagged);
+        card.querySelector('#fb-state').innerHTML = `
+          <div style="text-align:center;padding:18px 8px;">
+            <div style="font-size:18px;font-weight:700;color:#1ec45a;">Feedback sent! 🎉</div>
+            <button class="btn-secondary" id="fb-again" style="margin-top:12px;">Send another</button>
+          </div>
+        `;
+        card.querySelector('#fb-again').addEventListener('click', renderForm);
+      } catch (e) {
+        const errMsg = e.message || 'unknown';
+        card.querySelector('#fb-state').insertAdjacentHTML('beforeend', `
+          <div id="fb-err" class="muted" style="margin-top:10px;padding:10px;background:#3a1a1a;border:1px solid var(--red);border-radius:8px;color:#ffb4b4;">
+            <div style="font-weight:700;margin-bottom:4px;">Send failed — ${escapeHtml(errMsg).slice(0, 200)}</div>
+            <div class="row-buttons" style="margin-top:6px;">
+              <button class="btn-secondary" id="fb-copy">📋 Copy text</button>
+              <button class="btn-primary" id="fb-retry">↻ Retry</button>
+            </div>
+          </div>
+        `);
+        card.querySelector('#fb-copy').addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(body); showToast('Copied'); }
+          catch (_) { showToast('Copy failed'); }
+        });
+        card.querySelector('#fb-retry').addEventListener('click', () => {
+          card.querySelector('#fb-err')?.remove();
+          card.querySelector('#fb-send').click();
+        });
+      }
+    });
+  }
+  renderForm();
 }
 
 async function renderAdvancedCard(container) {
@@ -666,6 +690,9 @@ function openAdminLoginModal(onDone) {
   overlay.className = 'modal-overlay';
   overlay.style.alignItems = 'center';
   overlay.style.justifyContent = 'center';
+  // Must sit above .card-menu-active sheets (z-index 150) so the login modal
+  // is visible when the Advanced section is open.
+  overlay.style.zIndex = '200';
   overlay.innerHTML = `
     <div class="modal" style="max-width:340px;height:auto;align-self:center;border-radius:14px;">
       <h3 style="margin-bottom:8px;">Admin login</h3>
@@ -1090,6 +1117,7 @@ async function renderCustomGoalsCard(container) {
         </div>
       </details>
       <div class="row-buttons" style="margin-top:10px;">
+        <button class="btn-danger" id="goals-clear" style="flex:1;">Clear all</button>
         <button class="btn-danger" id="goals-reset" style="flex:1;">Reset to defaults</button>
       </div>
     `;
@@ -1099,6 +1127,15 @@ async function renderCustomGoalsCard(container) {
       await resetGoalsToDefault();
       editingId = null;
       showToast('Reset to default goals');
+      refresh();
+    });
+    card.querySelector('#goals-clear').addEventListener('click', async () => {
+      if (!confirm('Remove ALL goals (originals included)? You can rebuild from scratch or use "Reset to defaults" to bring the originals back.')) return;
+      if (!confirm('Really clear every goal? This cannot be undone (saved day history stays in the database).')) return;
+      await saveUserGoals([]);
+      rebuildQuestionsFrom([]);
+      editingId = null;
+      showToast('All goals cleared');
       refresh();
     });
 

@@ -1,5 +1,5 @@
 let _corrState = { x: [], y: [], search: '', lag: 0 };
-let _charts = { score: null, trend: null, pillar: null, scatter: null };
+let _charts = { score: null, scoreMA7: null, trend: null, pillar: null, scatter: null };
 
 async function renderAnalyticsView(container) {
   container.innerHTML = '';
@@ -27,6 +27,14 @@ async function renderAnalyticsView(container) {
   scoreCanvas.innerHTML = '<canvas id="ch-score"></canvas>';
   scoreCard.appendChild(scoreCanvas);
   container.appendChild(scoreCard);
+
+  // 7-day moving average chart, directly under the Daily Score line.
+  const maCard = card('Daily Score · 7-day Moving Average');
+  const maCanvas = document.createElement('div');
+  maCanvas.className = 'chart-wrap';
+  maCanvas.innerHTML = '<canvas id="ch-score-ma7"></canvas>';
+  maCard.appendChild(maCanvas);
+  container.appendChild(maCard);
 
   // A: Slider trend
   const trendCard = card('Slider Trends — Last 30 Days');
@@ -63,6 +71,7 @@ async function renderAnalyticsView(container) {
   // Defer chart drawing until DOM attached
   setTimeout(async () => {
     await drawDailyScoreChart(all);
+    await drawScoreMA7Chart(all);
     drawScoreTrend(all);
     drawPillarTrend(all);
   }, 0);
@@ -93,6 +102,52 @@ async function drawDailyScoreChart(all) {
         tension: 0.3,
         fill: true,
         pointRadius: 3,
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, suggestedMax: 100 } },
+    },
+  });
+}
+
+async function drawScoreMA7Chart(all) {
+  const ctx = document.getElementById('ch-score-ma7');
+  if (!ctx) return;
+  if (_charts.scoreMA7) _charts.scoreMA7.destroy();
+  // Build the daily score series first.
+  const sortedAsc = all.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const dailyScores = [];
+  for (const r of sortedAsc) {
+    dailyScores.push({ date: r.date, score: (await scoreForRecord(r)).score });
+  }
+  const map = new Map(dailyScores.map((d) => [d.date, d.score]));
+  const days = lastN(all, 30);
+  const labels = days.map((d) => d.date.slice(5));
+  const data = days.map((d) => {
+    const end = new Date(d.date + 'T00:00:00');
+    const start = new Date(end); start.setDate(start.getDate() - 6);
+    const startISO = start.toISOString().slice(0, 10);
+    let sum = 0, count = 0;
+    for (const [date, s] of map) {
+      if (date >= startISO && date <= d.date) { sum += s; count++; }
+    }
+    return count ? Math.round(sum / count) : null;
+  });
+  _charts.scoreMA7 = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: '7-day MA',
+        data,
+        borderColor: '#4a7ab0',
+        backgroundColor: 'rgba(74,122,176,0.18)',
+        tension: 0.35,
+        fill: true,
+        spanGaps: true,
+        pointRadius: 2,
       }],
     },
     options: {
@@ -170,11 +225,15 @@ function drawPillarTrend(all) {
   const colors = { prerequisite: '#c9a84c', spiritual: '#c05050', health: '#4a7ab0', strategy: '#8a6840', expansion: '#8a5ab0', enjoyment: '#4a9a6a' };
   const datasets = PILLARS.map((p) => ({
     label: p.name,
-    data: days.map((d) => d.record ? pillarCompletion(d.record, p.id) : 0),
-    backgroundColor: colors[p.id],
+    data: days.map((d) => d.record ? pillarCompletion(d.record, p.id) : null),
+    borderColor: colors[p.id],
+    backgroundColor: colors[p.id] + '33',
+    tension: 0.25,
+    spanGaps: true,
+    pointRadius: 2,
   }));
   _charts.pillar = new Chart(ctx, {
-    type: 'bar',
+    type: 'line',
     data: { labels, datasets },
     options: {
       responsive: true, maintainAspectRatio: false,
