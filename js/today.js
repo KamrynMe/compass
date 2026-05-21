@@ -81,12 +81,30 @@ async function renderDayEditor(record, opts = {}) {
     if (!g) return `<div class="mom-upnext muted"><span class="mom-upnext-label">Up Next:</span> <span class="mom-upnext-text">All unlocked goals worked on today</span></div>`;
     return `<div class="mom-upnext"><span class="mom-upnext-label">Up Next:</span> <span class="mom-upnext-text">${g.displayNum}. ${escapeHtml((g.emoji || '') + ' ' + g.text).slice(0, 70)}</span></div>`;
   }
+  // Weakest essential = lowest current value among unlocked essentials.
+  // Ties resolve to the uppermost in canonical order.
+  function _weakestEssential() {
+    let best = null;
+    for (const q of QUESTIONS) {
+      if (!q.anchor) continue;
+      if (!unlocked.has(q.id)) continue;
+      const v = record.questions[q.id]?.value ?? 0;
+      if (best == null || v < best.v) best = { q, v };
+    }
+    return best;
+  }
+  function _weakestHtml(w) {
+    if (!w) return '';
+    return `<div class="mom-weakest"><span class="mom-upnext-label">Weakest Essential:</span> <span class="mom-upnext-text">${w.q.displayNum}. ${escapeHtml((w.q.emoji || '') + ' ' + w.q.text).slice(0, 70)} <span class="muted">· ${w.v}</span></span></div>`;
+  }
   const nextGoal = _nextGoal(unlocked);
   const nextHtml = _upNextHtml(nextGoal);
+  const weakHtml = _weakestHtml(_weakestEssential());
   momCard.innerHTML = `
     <div class="mom-value-wrap"><span class="mom-value" style="color:${momCol};">${momentum == null ? '—' : momentum + '<span class="mom-pct">%</span>'}</span></div>
     <div class="mom-label-wrap"><span class="mom-label">Momentum</span></div>
     ${nextHtml}
+    ${weakHtml}
     <div class="mom-debug-slot"></div>
   `;
   if (dbgHtml) momCard.querySelector('.mom-debug-slot').innerHTML = dbgHtml;
@@ -497,9 +515,20 @@ async function renderDayEditor(record, opts = {}) {
 
   function _refreshUpNext(uSet) {
     const wrapEl = momCard.querySelector('.mom-upnext');
-    if (!wrapEl) return;
-    const next = _nextGoal(uSet || unlocked);
-    wrapEl.outerHTML = _upNextHtml(next);
+    if (wrapEl) {
+      const next = _nextGoal(uSet || unlocked);
+      wrapEl.outerHTML = _upNextHtml(next);
+    }
+    const weakEl = momCard.querySelector('.mom-weakest');
+    const w = _weakestEssential();
+    if (weakEl) {
+      if (w) weakEl.outerHTML = _weakestHtml(w);
+      else weakEl.outerHTML = '';
+    } else if (w) {
+      // Insert weakest below up-next if it wasn't there before.
+      const upEl = momCard.querySelector('.mom-upnext');
+      if (upEl) upEl.insertAdjacentHTML('afterend', _weakestHtml(w));
+    }
   }
 
   async function refreshStreaksAndUnlocks() {

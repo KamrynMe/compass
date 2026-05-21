@@ -52,3 +52,7 @@ create policy "anon update feedback"
   using (true) with check (true);
 
 grant update on public.feedback to anon, authenticated;
+
+-- v1.0.2: structured sender role + image attachments.
+alter table public.feedback add column if not exists sender_role text;
+alter table public.feedback add column if not exists images jsonb;

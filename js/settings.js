@@ -262,7 +262,7 @@ async function renderSettingsView(container) {
   card4.className = 'card card-about';
   card4.innerHTML = `
     <h3>About</h3>
-    <div class="setting-help">Scheduler · <strong>v1.0.1</strong> · Updated May 18, 2026.<br>Made by Cameron Thomas.<br>Personal data is stored locally on your device, and cannot be accessed via the internet. Please backup your data regularly to save progress.</div>
+    <div class="setting-help">Scheduler · <strong>v1.0.2</strong> · Updated May 20, 2026.<br>Made by Cameron Thomas.<br>Personal data is stored locally on your device, and cannot be accessed via the internet. Please backup your data regularly to save progress.</div>
   `;
   container.appendChild(card4);
 
@@ -578,26 +578,71 @@ async function renderFeedbackCard(container) {
   const card = document.createElement('div');
   card.className = 'card';
   container.appendChild(card);
+  let attachedImages = []; // dataUrls, up to 10
   function renderForm() {
+    attachedImages = [];
     card.innerHTML = `
       <h3>Feedback</h3>
-      <div class="setting-help" style="margin-bottom:8px;font-weight:600;color:var(--ink2);">Send as much feedback as you want, as often as you want. We are here to make the app better!</div>
+      <div class="setting-help" style="margin:8px 0 14px;text-align:center;font-weight:600;color:var(--ink2);">
+        Send as much feedback as you want, as often as you want. We are here to make the app better!
+      </div>
       <div id="fb-state">
         <div class="setting-row">
           <textarea class="input-text" id="fb-body" placeholder="Type your feedback here…" rows="5" style="min-height:120px;resize:vertical;"></textarea>
         </div>
+        <div class="fb-image-strip" id="fb-images"></div>
         <div class="row-buttons" style="margin-top:8px;">
+          <button class="btn-secondary" id="fb-add-img" style="flex:1;">📷 Attach (<span id="fb-img-count">0</span> / 10)</button>
           <button class="btn-primary" id="fb-send" style="flex:1;">Send</button>
         </div>
+        <input type="file" id="fb-file" accept="image/*" multiple style="display:none;">
       </div>
     `;
+    const fileIn = card.querySelector('#fb-file');
+    const stripEl = card.querySelector('#fb-images');
+    const countEl = card.querySelector('#fb-img-count');
+    function paintImages() {
+      stripEl.innerHTML = attachedImages.map((d, i) => `
+        <div class="fb-thumb"><img src="${d}" alt=""><button class="fb-thumb-x" data-i="${i}" aria-label="Remove">×</button></div>
+      `).join('');
+      stripEl.querySelectorAll('.fb-thumb-x').forEach((b) => {
+        b.addEventListener('click', () => {
+          const i = parseInt(b.dataset.i, 10);
+          attachedImages.splice(i, 1);
+          countEl.textContent = attachedImages.length;
+          paintImages();
+        });
+      });
+    }
+    card.querySelector('#fb-add-img').addEventListener('click', () => {
+      if (attachedImages.length >= 10) { showToast('Limit of 10 images'); return; }
+      fileIn.click();
+    });
+    fileIn.addEventListener('change', async () => {
+      const remaining = 10 - attachedImages.length;
+      if (remaining <= 0) { showToast('Limit of 10 images'); fileIn.value = ''; return; }
+      const files = Array.from(fileIn.files || []).slice(0, remaining);
+      for (const f of files) {
+        if (attachedImages.length >= 10) break;
+        try {
+          const dataUrl = await compressImage(f, 1280, 0.78);
+          attachedImages.push(dataUrl);
+        } catch (e) { showToast('Image add failed'); }
+      }
+      fileIn.value = '';
+      countEl.textContent = attachedImages.length;
+      paintImages();
+    });
     card.querySelector('#fb-send').addEventListener('click', async () => {
       const body = card.querySelector('#fb-body').value.trim();
       if (!body) { showToast('Type something first'); return; }
-      const isAdmin = !!(await getSetting('syncConfig'));
-      const tagged = isAdmin ? '[ADMIN] ' + body : body;
+      const sendBtn = card.querySelector('#fb-send');
+      const addBtn = card.querySelector('#fb-add-img');
+      const origLabel = sendBtn.textContent;
+      sendBtn.disabled = true; addBtn.disabled = true;
+      sendBtn.innerHTML = '<span class="fb-spinner"></span> Sending…';
       try {
-        await submitFeedback(tagged);
+        await submitFeedback(body, { images: attachedImages });
         card.querySelector('#fb-state').innerHTML = `
           <div style="text-align:center;padding:18px 8px;">
             <div style="font-size:18px;font-weight:700;color:#1ec45a;">Feedback sent! 🎉</div>
@@ -607,6 +652,8 @@ async function renderFeedbackCard(container) {
         card.querySelector('#fb-again').addEventListener('click', renderForm);
       } catch (e) {
         const errMsg = e.message || 'unknown';
+        sendBtn.disabled = false; addBtn.disabled = false;
+        sendBtn.innerHTML = origLabel;
         card.querySelector('#fb-state').insertAdjacentHTML('beforeend', `
           <div id="fb-err" class="muted" style="margin-top:10px;padding:10px;background:#3a1a1a;border:1px solid var(--red);border-radius:8px;color:#ffb4b4;">
             <div style="font-weight:700;margin-bottom:4px;">Send failed — ${escapeHtml(errMsg).slice(0, 200)}</div>

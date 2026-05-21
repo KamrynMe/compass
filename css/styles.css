@@ -851,6 +851,14 @@ input[type="time"].input-text { font-family: inherit; }
 .compress-dots .dot.active { background: var(--gold); }
 
 /* Up Next under momentum */
+.mom-weakest {
+  margin-top: 4px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.mom-weakest .mom-upnext-label { color: var(--red); }
 .mom-upnext {
   margin-top: 12px;
   text-align: center;
@@ -1173,6 +1181,27 @@ body.settings-menu-open #tabbar { display: none; }
     0 0 50px rgba(120,200,140,0.32);
   animation: mom-glow 2.6s ease-in-out infinite;
 }
+.fb-image-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fb-thumb {
+  position: relative; width: 70px; height: 70px;
+  border-radius: 6px; overflow: hidden; border: 1px solid var(--rule);
+}
+.fb-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.fb-thumb-x {
+  position: absolute; top: 2px; right: 2px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: rgba(220,40,40,0.92); color: white;
+  border: 1.5px solid white; font-size: 14px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; line-height: 1; padding: 0;
+}
+.fb-spinner {
+  display: inline-block; width: 14px; height: 14px;
+  border: 2px solid rgba(255,255,255,0.35);
+  border-top-color: white; border-radius: 50%;
+  animation: fb-spin 0.7s linear infinite; vertical-align: -2px; margin-right: 6px;
+}
+@keyframes fb-spin { to { transform: rotate(360deg); } }
+
 @keyframes mom-glow {
   0%, 100% { text-shadow: 0 0 12px rgba(120,200,140,0.65), 0 0 28px rgba(120,200,140,0.42), 0 0 46px rgba(120,200,140,0.25); }
   50%      { text-shadow: 0 0 16px rgba(120,200,140,0.85), 0 0 40px rgba(120,200,140,0.6),  0 0 64px rgba(120,200,140,0.4); }

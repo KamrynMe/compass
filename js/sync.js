@@ -50,10 +50,19 @@ async function adminIsLoggedIn() {
 async function setSyncConfig(c) { await setSetting('syncConfig', c); }
 // Feedback submission — works for ALL users (not just admins) using the public
 // anon key. Inserts a row into the `feedback` table.
-async function submitFeedback(body) {
+async function submitFeedback(body, opts = {}) {
   const url = `${SYNC_PROJECT_URL.replace(/\/$/, '')}/rest/v1/feedback`;
   const deviceId = await syncDeviceId();
-  const r = await fetch(url, {
+  const isAdmin = await adminIsLoggedIn().catch(() => false);
+  const payload = {
+    device_id: deviceId,
+    body,
+    user_agent: (navigator.userAgent || '').slice(0, 200),
+    app_version: 'v1.0.2',
+    sender_role: isAdmin ? 'admin' : 'user',
+  };
+  if (Array.isArray(opts.images) && opts.images.length) payload.images = opts.images;
+  const _post = (b) => fetch(url, {
     method: 'POST',
     headers: {
       'apikey': SYNC_PROJECT_KEY,
@@ -61,13 +70,16 @@ async function submitFeedback(body) {
       'Content-Type': 'application/json',
       'Prefer': 'return=minimal',
     },
-    body: JSON.stringify({
-      device_id: deviceId,
-      body,
-      user_agent: (navigator.userAgent || '').slice(0, 200),
-      app_version: 'v1.0.0',
-    }),
+    body: JSON.stringify(b),
   });
+  let r = await _post(payload);
+  // Graceful fallback: if the sender_role/images columns aren't present in this
+  // Supabase instance yet, retry without them (and tag admin via body prefix).
+  if (!r.ok && (r.status === 400 || r.status === 422)) {
+    const safe = { device_id: payload.device_id, body: payload.body, user_agent: payload.user_agent, app_version: payload.app_version };
+    if (isAdmin && !safe.body.startsWith('[ADMIN] ')) safe.body = '[ADMIN] ' + safe.body;
+    r = await _post(safe);
+  }
   if (!r.ok && r.status !== 201 && r.status !== 200) {
     const txt = await r.text().catch(() => '');
     throw new Error('HTTP ' + r.status + (txt ? ' — ' + txt.slice(0, 120) : ''));

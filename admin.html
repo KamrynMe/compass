@@ -137,6 +137,12 @@
   .pill.snoozed { background: #2a2210; color: var(--gold); border-color: var(--gold-deep); }
   .pill.completed { background: #102e1a; color: #4dd587; border-color: #1f7a40; }
   .pill.queued { background: #2a1e3a; color: #d6b8f0; border-color: var(--purple); }
+  .pill.role-admin { background: #4a3018; color: #fff6c8; border-color: var(--gold-deep); }
+  .pill.role-user { background: #1a3550; color: #b4d5ff; border-color: #2c5680; }
+  .pill.dupe { background: #2a2a2e; color: #d8d8e0; border-color: #5a5a64; }
+  .fb-image-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fb-thumb { width: 64px; height: 64px; border-radius: 6px; overflow: hidden; border: 1px solid var(--rule); display: block; }
+  .fb-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .fb-row.queued { border-left: 3px solid var(--purple); padding-left: 10px; margin-left: -10px; }
   .filter-tabs {
     display: flex; gap: 0; margin-bottom: 14px;
@@ -177,6 +183,7 @@
 
     <div class="filter-tabs" id="filter-tabs">
       <button class="filter-tab active" data-filter="open">Uncompleted</button>
+      <button class="filter-tab" data-filter="unqueued">Unqueued</button>
       <button class="filter-tab" data-filter="queue">Queue</button>
       <button class="filter-tab" data-filter="done">Completed</button>
       <button class="filter-tab" data-filter="all">All</button>
@@ -258,9 +265,39 @@
 
   function applyFilter(rows) {
     if (_filter === 'open') return rows.filter((r) => !r.completed_at);
+    if (_filter === 'unqueued') return rows.filter((r) => !r.queued_at && !r.completed_at);
     if (_filter === 'queue') return rows.filter((r) => !!r.queued_at && !r.completed_at);
     if (_filter === 'done') return rows.filter((r) => !!r.completed_at);
     return rows;
+  }
+
+  // Group rows that have an identical body (case-sensitive). Keep the newest
+  // canonical row as the visible one; collapse the rest into a "_dupeIds" list
+  // on it so actions can fan out across the group.
+  function dedupeIdenticalBodies(rows) {
+    const groups = new Map();
+    for (const r of rows) {
+      const key = r.body || '';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    }
+    const out = [];
+    for (const [, group] of groups) {
+      // Pick canonical: prefer rows that are still actionable, then newest.
+      const sorted = group.slice().sort((a, b) => {
+        const ka = (a.completed_at ? 1 : 0);
+        const kb = (b.completed_at ? 1 : 0);
+        if (ka !== kb) return ka - kb;
+        return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+      });
+      const canonical = { ...sorted[0] };
+      if (sorted.length > 1) {
+        canonical._dupeIds = sorted.slice(1).map((x) => x.id);
+        canonical._dupeCount = sorted.length;
+      }
+      out.push(canonical);
+    }
+    return out;
   }
 
   function applySort(rows) {
@@ -290,12 +327,14 @@
     const q = ($('#search').value || '').trim().toLowerCase();
     let rows = applyFilter(_all);
     if (q) rows = rows.filter((r) => (r.body || '').toLowerCase().includes(q) || (r.device_id || '').toLowerCase().includes(q));
+    rows = dedupeIdenticalBodies(rows);
     rows = applySort(rows);
 
     const totalOpen = _all.filter((r) => !r.completed_at).length;
     const totalDone = _all.filter((r) => !!r.completed_at).length;
     const totalQueue = _all.filter((r) => !!r.queued_at && !r.completed_at).length;
-    $('#counts').textContent = `${totalOpen} open · ${totalQueue} queued · ${totalDone} completed · ${_all.length} total${q ? ` (showing ${rows.length})` : ''}`;
+    const totalUnq = _all.filter((r) => !r.queued_at && !r.completed_at).length;
+    $('#counts').textContent = `${totalOpen} open · ${totalUnq} unqueued · ${totalQueue} queued · ${totalDone} done · ${_all.length} total${q ? ` (showing ${rows.length})` : ''}`;
 
     if (!rows.length) { $('#list').innerHTML = '<div class="empty">No feedback to show.</div>'; return; }
 
@@ -331,13 +370,23 @@
           </div>
         </div>
       `;
+      const role = r.sender_role === 'admin'
+        ? `<span class="pill role-admin">ADMIN</span>`
+        : (r.sender_role === 'user' ? `<span class="pill role-user">user</span>` : '');
+      const dupeNote = r._dupeCount ? `<span class="pill dupe">×${r._dupeCount} times</span>` : '';
+      const dupeIdsAttr = r._dupeIds && r._dupeIds.length ? ` data-dupe-ids="${escapeHtml(r._dupeIds.join(','))}"` : '';
+      const imgs = Array.isArray(r.images) && r.images.length ? `
+        <div class="fb-image-strip" style="margin-top:8px;">
+          ${r.images.map((d) => `<a class="fb-thumb" href="${d}" target="_blank" rel="noopener"><img src="${d}" alt=""></a>`).join('')}
+        </div>` : '';
       return `
-        <div class="fb-row ${cls}" data-id="${escapeHtml(r.id)}">
+        <div class="fb-row ${cls}" data-id="${escapeHtml(r.id)}"${dupeIdsAttr}>
           <div class="fb-meta">
-            <span>${fmtDate(r.created_at)} <span class="pill">${escapeHtml(r.app_version || '?')}</span> ${tags.join(' ')}</span>
+            <span>${fmtDate(r.created_at)} ${role} <span class="pill">${escapeHtml(r.app_version || '?')}</span> ${dupeNote} ${tags.join(' ')}</span>
             <span class="fb-id">${escapeHtml((r.device_id || '').slice(0, 8))}…</span>
           </div>
           <div class="fb-body">${escapeHtml(r.body || '')}</div>
+          ${imgs}
           ${noteDisplay}
           <div class="fb-actions">
             <button class="btn-action btn-copy" data-act="copy">📋 Copy</button>
@@ -355,14 +404,20 @@
     document.querySelectorAll('.fb-row').forEach((row) => {
       const id = row.dataset.id;
       const r = _all.find((x) => String(x.id) === id);
+      const dupeIds = (row.dataset.dupeIds || '').split(',').filter(Boolean);
+      const targetIds = [id, ...dupeIds];
       const act = (name) => row.querySelector(`[data-act="${name}"]`);
       // Apply a local patch + re-render in place. No full refetch — keeps
       // scroll position so you can queue/snooze multiple items in a row.
+      // For deduped groups, the action fans out across every duplicate id.
       const wrap = async (patch, label) => {
         try {
-          await patchFeedback(id, patch);
-          if (r) Object.assign(r, patch);
-          toast(label);
+          for (const tid of targetIds) {
+            await patchFeedback(tid, patch);
+            const rr = _all.find((x) => String(x.id) === tid);
+            if (rr) Object.assign(rr, patch);
+          }
+          toast(label + (targetIds.length > 1 ? ` (×${targetIds.length})` : ''));
           render();
         } catch (e) { toast('Failed: ' + (e.message || e)); }
       };
@@ -405,11 +460,14 @@
         } catch (e) { toast('Clear failed: ' + (e.message || e)); }
       });
       act('delete')?.addEventListener('click', async () => {
-        if (!confirm('Delete this feedback message?')) return;
+        const msg = targetIds.length > 1
+          ? `Delete this group of ${targetIds.length} identical messages?`
+          : 'Delete this feedback message?';
+        if (!confirm(msg)) return;
         try {
-          await deleteFeedback(id);
-          _all = _all.filter((x) => String(x.id) !== id);
-          toast('Deleted');
+          for (const tid of targetIds) await deleteFeedback(tid);
+          _all = _all.filter((x) => !targetIds.includes(String(x.id)));
+          toast('Deleted' + (targetIds.length > 1 ? ` (×${targetIds.length})` : ''));
           render();
         } catch (e) { toast('Delete failed: ' + (e.message || e)); }
       });

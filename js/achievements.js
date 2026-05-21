@@ -189,12 +189,21 @@ async function computeAchievements() {
       }
     }
     let strongest = null, weakest = null;
+    let essStrongest = null, essWeakest = null;
+    let nonStrongest = null, nonWeakest = null;
     for (const q of QUESTIONS) {
       const total = sums.get(q.id) || 0;
       if (strongest == null || total > strongest.total) strongest = { q, total };
       if (weakest == null || total < weakest.total) weakest = { q, total };
+      if (q.anchor) {
+        if (essStrongest == null || total > essStrongest.total) essStrongest = { q, total };
+        if (essWeakest == null || total < essWeakest.total) essWeakest = { q, total };
+      } else {
+        if (nonStrongest == null || total > nonStrongest.total) nonStrongest = { q, total };
+        if (nonWeakest == null || total < nonWeakest.total) nonWeakest = { q, total };
+      }
     }
-    monthly.push({ month: k, total: v.total, avgPct, avgPts, days: v.count, tier, pointBadges, strongest, weakest });
+    monthly.push({ month: k, total: v.total, avgPct, avgPts, days: v.count, tier, pointBadges, strongest, weakest, essStrongest, essWeakest, nonStrongest, nonWeakest });
   }
   monthly.sort((a, b) => b.month.localeCompare(a.month));
   const lifetimeBadges = POINT_BADGES.filter((pb) => pb.scope === 'lifetime' && lifetimeTotal >= pb.threshold);
@@ -276,8 +285,10 @@ async function renderAchievementsView(container) {
       </summary>
       <div class="month-detail">
         <div><strong>Total points:</strong> ${m.total.toLocaleString()}</div>
-        ${m.strongest ? `<div><strong>Strongest habit:</strong> ${escapeHtml((m.strongest.q.emoji || '') + ' ' + m.strongest.q.text).slice(0, 70)} (${m.strongest.total.toLocaleString()} pts)</div>` : ''}
-        ${m.weakest ? `<div><strong>Weakest habit:</strong> ${escapeHtml((m.weakest.q.emoji || '') + ' ' + m.weakest.q.text).slice(0, 70)} (${m.weakest.total.toLocaleString()} pts)</div>` : ''}
+        ${m.essStrongest ? `<div><strong>Strongest essential:</strong> ${escapeHtml((m.essStrongest.q.emoji || '') + ' ' + m.essStrongest.q.text).slice(0, 70)} (${m.essStrongest.total.toLocaleString()} pts)</div>` : ''}
+        ${m.essWeakest ? `<div><strong>Weakest essential:</strong> ${escapeHtml((m.essWeakest.q.emoji || '') + ' ' + m.essWeakest.q.text).slice(0, 70)} (${m.essWeakest.total.toLocaleString()} pts)</div>` : ''}
+        ${m.nonStrongest ? `<div><strong>Strongest non-essential:</strong> ${escapeHtml((m.nonStrongest.q.emoji || '') + ' ' + m.nonStrongest.q.text).slice(0, 70)} (${m.nonStrongest.total.toLocaleString()} pts)</div>` : ''}
+        ${m.nonWeakest ? `<div><strong>Weakest non-essential:</strong> ${escapeHtml((m.nonWeakest.q.emoji || '') + ' ' + m.nonWeakest.q.text).slice(0, 70)} (${m.nonWeakest.total.toLocaleString()} pts)</div>` : ''}
       </div>
     `;
     container.appendChild(c);
@@ -332,14 +343,22 @@ async function computeStreak() {
     }
     return false;
   }
+  // Walk back from today: +1 per active day, -4 per missed day. Stop once the
+  // running streak hits ≤ 0 OR we run out of recorded history. This way a
+  // single bad day costs 4 streak-points instead of zeroing everything.
+  const MISS_PENALTY = 4;
   let count = 0;
   const map = new Map(all.map((r) => [r.date, r]));
+  // Earliest recorded date acts as a floor — don't keep deducting forever.
+  const earliest = all[0].date;
   let cur = new Date(today + 'T00:00:00');
   while (true) {
     const iso = cur.toISOString().slice(0, 10);
+    if (iso < earliest) break;
     const r = map.get(iso);
-    if (!r || !_wokeForDay(r)) break;
-    count++;
+    if (r && _wokeForDay(r)) count += 1;
+    else count -= MISS_PENALTY;
+    if (count <= 0) { count = 0; break; }
     cur.setDate(cur.getDate() - 1);
   }
   return count;

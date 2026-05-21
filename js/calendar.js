@@ -132,14 +132,22 @@ async function renderCalendarView(container) {
 
     const pct = rec ? overallCompletion(rec) : 0;
     const isPast = dateISO < today;
-    const isFuture = dateISO > today;
+    // One-day-ahead is now editable (calendar planning); anything further is locked.
+    const todayDate = new Date(today + 'T00:00:00');
+    const tomorrowISO = new Date(todayDate.getTime() + 86400000).toISOString().slice(0, 10);
+    const isTomorrow = dateISO === tomorrowISO;
+    const isFuture = dateISO > today && !isTomorrow;
+    const isEditableFuture = isTomorrow;
     let bg;
     if (rec) {
       bg = colorForPct(pct);
     } else if (isFuture) {
-      // Upcoming days now appear dark
+      // Upcoming days appear dark.
       const dark = document.documentElement.getAttribute('data-theme') === 'dark';
       bg = dark ? '#2a241e' : '#9a8b78';
+    } else if (isEditableFuture) {
+      // Tomorrow: editable, but tag it visually so it's distinct from today.
+      bg = 'transparent';
     } else if (isPast) {
       // Past empty days are blank
       bg = 'transparent';
@@ -153,9 +161,10 @@ async function renderCalendarView(container) {
     if (rec && rec.lastEditedAt && !isLateEdit(rec)) cell.classList.add('timely');
 
     if (isFuture) cell.classList.add('future');
+    if (isEditableFuture) cell.classList.add('tomorrow');
     cell.innerHTML = `<div>${day}</div>`;
     cell.addEventListener('click', () => {
-      if (isFuture) { showToast('Future dates can\'t be edited'); return; }
+      if (isFuture) { showToast('Only tomorrow is editable beyond today'); return; }
       openDayModal(dateISO);
     });
     grid.appendChild(cell);
