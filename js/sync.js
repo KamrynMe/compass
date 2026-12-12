@@ -8,10 +8,12 @@
 //     updated_at timestamptz not null default now()
 //   );
 //   alter table scheduler_state enable row level security;
-//   create policy "anon read+write own row"
-//     on scheduler_state for all using (true) with check (true);
+//   (policies: see supabase-admin-auth.sql — only the signed-in admin can
+//    read or write this table)
 //
-// The anon key is a public token; safe to ship in client. The device_id keeps
+// The anon/publishable key is a public token; safe to ship in client. Sync
+// requests are sent with the admin's Supabase Auth token (js/admin-auth.js),
+// so the database only accepts them from the admin. The device_id keeps
 // each device's row separate. To merge two devices' history, the user can
 // "Pull from cloud" once on the second device.
 
@@ -23,28 +25,31 @@ let _lastPullAt = 0;
 // Cloud sync is gated behind admin login. Default install = LOCAL ONLY.
 const SYNC_PROJECT_URL = 'https://llvqfneoelymvkigltqa.supabase.co';
 const SYNC_PROJECT_KEY = 'sb_publishable_klbrY4121TC85eO-jJUwvg_ecZAXqgW';
-const ADMIN_USER = 'KamrynMe';
-const ADMIN_PASS = 'Wordpass1';
+// Admin login is a real Supabase Auth sign-in (js/admin-auth.js). No password
+// is stored in this code.
 
 async function syncConfig() {
   const stored = await getSetting('syncConfig');
-  if (stored && stored.url && stored.anonKey && stored.enabled) return stored;
+  if (stored && stored.url && stored.anonKey && stored.enabled && adminAuthHasSession()) return stored;
   return null;
 }
 
-async function adminLogIn(user, pass) {
-  if (user !== ADMIN_USER || pass !== ADMIN_PASS) return false;
+// Returns true on success, false on wrong email/password. Throws on network errors.
+async function adminLogIn(email, pass) {
+  const ok = await adminAuthSignIn(email, pass);
+  if (!ok) return false;
   await setSetting('syncConfig', { url: SYNC_PROJECT_URL, anonKey: SYNC_PROJECT_KEY, enabled: true });
   return true;
 }
 
 async function adminLogOut() {
   await setSetting('syncConfig', null);
+  await adminAuthSignOut();
 }
 
 async function adminIsLoggedIn() {
   const c = await getSetting('syncConfig');
-  return !!(c && c.enabled);
+  return !!(c && c.enabled && adminAuthHasSession());
 }
 
 async function setSyncConfig(c) { await setSetting('syncConfig', c); }
@@ -58,7 +63,7 @@ async function submitFeedback(body, opts = {}) {
     device_id: deviceId,
     body,
     user_agent: (navigator.userAgent || '').slice(0, 200),
-    app_version: 'v1.0.2',
+    app_version: 'v1.0.3',
     sender_role: isAdmin ? 'admin' : 'user',
   };
   if (Array.isArray(opts.images) && opts.images.length) payload.images = opts.images;
@@ -102,13 +107,12 @@ async function syncEnabled() {
   return !!(c && c.url && c.anonKey);
 }
 
-function _headers(c) {
-  return {
-    'apikey': c.anonKey,
-    'Authorization': `Bearer ${c.anonKey}`,
+// Sync requests carry the admin's auth token. Null when the session has ended.
+async function _headers(c) {
+  return adminAuthHeaders({
     'Content-Type': 'application/json',
     'Prefer': 'resolution=merge-duplicates,return=minimal',
-  };
+  });
 }
 
 async function pushSyncNow() {
@@ -120,9 +124,11 @@ async function pushSyncNow() {
     const data = await exportAll();
     const deviceId = await syncDeviceId();
     const url = `${c.url.replace(/\/$/, '')}/rest/v1/scheduler_state`;
+    const headers = await _headers(c);
+    if (!headers) { console.warn('sync push skipped: admin session ended'); return; }
     const r = await fetch(url, {
       method: 'POST',
-      headers: _headers(c),
+      headers,
       body: JSON.stringify({
         device_id: deviceId,
         data,
@@ -151,7 +157,9 @@ async function pullSyncNow(opts = {}) {
   const deviceId = await syncDeviceId();
   const url = `${c.url.replace(/\/$/, '')}/rest/v1/scheduler_state?device_id=eq.${deviceId}&select=data,updated_at`;
   try {
-    const r = await fetch(url, { headers: _headers(c) });
+    const headers = await _headers(c);
+    if (!headers) return { ok: false, reason: 'Admin session ended. Log in again.' };
+    const r = await fetch(url, { headers });
     if (!r.ok) return { ok: false, reason: 'HTTP ' + r.status };
     const arr = await r.json();
     if (!arr || !arr.length) return { ok: true, days: 0, message: 'No remote data yet' };

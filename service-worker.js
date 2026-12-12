@@ -1,4 +1,4 @@
-const CACHE = 'compass-v35';
+const CACHE = 'compass-v36';
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   './js/settings.js',
   './js/weather.js',
   './js/correlations.js',
+  './js/admin-auth.js',
   './js/sync.js',
   './js/feedback.js',
   './js/beats.js',
