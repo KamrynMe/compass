@@ -262,7 +262,7 @@ async function renderSettingsView(container) {
   card4.className = 'card card-about';
   card4.innerHTML = `
     <h3>About</h3>
-    <div class="setting-help">Scheduler · <strong>v1.0.2</strong> · Updated May 20, 2026.<br>Made by Cameron Thomas.<br>Personal data is stored locally on your device, and cannot be accessed via the internet. Please backup your data regularly to save progress.</div>
+    <div class="setting-help">Scheduler · <strong>v1.0.3</strong> · Updated Dec 12, 2026.<br>Made by Cameron Thomas.<br>Personal data is stored locally on your device, and cannot be accessed via the internet. Please backup your data regularly to save progress.</div>
   `;
   container.appendChild(card4);
 
@@ -744,12 +744,12 @@ function openAdminLoginModal(onDone) {
     <div class="modal" style="max-width:340px;height:auto;align-self:center;border-radius:14px;">
       <h3 style="margin-bottom:8px;">Admin login</h3>
       <div class="setting-row">
-        <div class="setting-label">Username</div>
-        <input class="input-text" id="adm-user" autocapitalize="none" autocomplete="off">
+        <div class="setting-label">Email</div>
+        <input class="input-text" id="adm-user" type="email" autocapitalize="none" autocomplete="username">
       </div>
       <div class="setting-row">
         <div class="setting-label">Password</div>
-        <input class="input-text" id="adm-pass" type="password">
+        <input class="input-text" id="adm-pass" type="password" autocomplete="current-password">
       </div>
       <div class="row-buttons" style="margin-top:12px;">
         <button class="btn-secondary" id="adm-cancel">Cancel</button>
@@ -763,7 +763,13 @@ function openAdminLoginModal(onDone) {
   overlay.querySelector('#adm-ok').addEventListener('click', async () => {
     const u = overlay.querySelector('#adm-user').value.trim();
     const p = overlay.querySelector('#adm-pass').value;
-    const ok = await adminLogIn(u, p);
+    let ok = false;
+    try {
+      ok = await adminLogIn(u, p);
+    } catch (e) {
+      showToast('Could not reach the server. Check your connection.');
+      return;
+    }
     if (ok) {
       close();
       showToast('Cloud sync enabled');

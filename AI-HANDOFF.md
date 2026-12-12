@@ -9,7 +9,7 @@ You are picking up an in-flight personal habit/scheduling PWA built for Cameron 
 **Scheduler** (formerly "Compass") is an offline-first Progressive Web App. Cameron installs it on his iPhone via Safari → "Add to Home Screen." It tracks daily habits across pillars (Prerequisite, Spiritual, Health, Strategy, Expansion, Enjoyment), produces a Daily Score with momentum analytics, plays binaural beats, and ships monthly award badges.
 
 - **Live URL:** https://kamrynme.github.io/compass/
-- **Admin dashboard:** https://kamrynme.github.io/compass/admin.html (admin password gate, KamrynMe / Wordpass1)
+- **Admin dashboard:** https://kamrynme.github.io/compass/admin.html (Supabase Auth email + password login; credentials are NOT in the repo, ask Cameron)
 - **GitHub repo:** https://github.com/KamrynMe/compass (`main` branch only; GH Pages serves it directly)
 - **Local working copy on disk:** `C:/Users/cthom/Downloads/Claude Many/Claude (compass app)/compass-project/`
 
@@ -96,14 +96,14 @@ Key-value pairs. Notable keys:
 
 ### Supabase tables
 
-**`scheduler_state`** — admin-only mirror of `exportAll()` blob.
+**`scheduler_state`** — admin-only mirror of `exportAll()` blob (RLS: signed-in admin only).
 ```
 device_id uuid primary key
 data jsonb
 updated_at timestamptz
 ```
 
-**`feedback`** — user-submitted feedback (anon insert/select/update/delete).
+**`feedback`** — user-submitted feedback (anon insert; select/update/delete only for the signed-in admin, see `supabase-admin-auth.sql`).
 ```
 id uuid primary key
 device_id uuid
@@ -119,7 +119,9 @@ admin_note text
 queued_at timestamptz
 ```
 
-SQL migrations live in `supabase-feedback.sql`. Run by hand via the Supabase SQL editor (or via Chrome MCP if available). The project URL and anon key are visible in `admin.html` — they're the only credentials the client needs.
+SQL migrations live in `supabase-feedback.sql` and `supabase-admin-auth.sql`. Run by hand via the Supabase SQL editor (or via Chrome MCP if available). The project URL and publishable key are in `js/admin-auth.js`; they are public. Admin access comes from a Supabase Auth sign-in, and the `public.admins` table lists which auth users count as admin.
+
+**Admin login:** `js/admin-auth.js` signs in with Supabase Auth (`/auth/v1/token?grant_type=password`), keeps the session in `localStorage` (`compass_admin_session`), refreshes the token, and is used by both `admin.html` and the in-app Settings → Advanced → Admin login. Never hardcode a password anywhere in this repo or this file.
 
 ---
 
@@ -206,11 +208,26 @@ Add a new `cls` value and pill, plus a CSS rule on `.fb-row.<class>`.
 **Anon key** (public, safe to ship): `sb_publishable_klbrY4121TC85eO-jJUwvg_ecZAXqgW`
 **Service role**: NEVER use client-side.
 
+### Get an admin token (required since v1.0.3)
+The anon key alone can no longer read or change feedback. Sign in as the admin
+first. Keep the email and password in environment variables on Cameron's
+machine (`COMPASS_ADMIN_EMAIL`, `COMPASS_ADMIN_PASSWORD`), never in this repo.
+If they aren't set, ask Cameron.
+```bash
+BASE='https://llvqfneoelymvkigltqa.supabase.co/rest/v1/feedback'
+KEY='sb_publishable_klbrY4121TC85eO-jJUwvg_ecZAXqgW'
+TOKEN=$(curl -sS "https://llvqfneoelymvkigltqa.supabase.co/auth/v1/token?grant_type=password" \
+  -H "apikey: $KEY" -H "Content-Type: application/json" \
+  -d "$(python -c 'import json,os;print(json.dumps({"email":os.environ["COMPASS_ADMIN_EMAIL"],"password":os.environ["COMPASS_ADMIN_PASSWORD"]}))')" \
+  | python -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
+```
+The token lasts about an hour. Use `Authorization: Bearer $TOKEN` (not the key) on every feedback read/PATCH.
+
 ### Read all queued feedback
 ```bash
-curl -sS 'https://llvqfneoelymvkigltqa.supabase.co/rest/v1/feedback?select=*&queued_at=not.is.null&completed_at=is.null&order=queued_at.asc' \
-  -H 'apikey: sb_publishable_klbrY4121TC85eO-jJUwvg_ecZAXqgW' \
-  -H 'Authorization: Bearer sb_publishable_klbrY4121TC85eO-jJUwvg_ecZAXqgW' \
+curl -sS "$BASE?select=*&queued_at=not.is.null&completed_at=is.null&order=queued_at.asc" \
+  -H "apikey: $KEY" \
+  -H "Authorization: Bearer $TOKEN" \
   | python -m json.tool
 ```
 
@@ -221,7 +238,7 @@ cat > /tmp/p.json <<'EOF'
 {"admin_note":"Use single-quote heredocs so 'apostrophes' work."}
 EOF
 curl -sS -X PATCH "$BASE?id=eq.<uuid>" \
-  -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+  -H "apikey: $KEY" -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" -H "Prefer: return=minimal" \
   --data-binary @/tmp/p.json
 ```
@@ -250,8 +267,8 @@ A confirmation dialog appears on destructive SQL (drop policy, etc.); click "Run
 
 ## 11. Current state (as of v1.0.2, last commit `4e6c941`)
 
-- App version: **v1.0.2** · Updated May 20, 2026
-- Service worker cache: **compass-v35**
+- App version: **v1.0.3** · Updated Dec 12, 2026 (real admin login via Supabase Auth)
+- Service worker cache: **compass-v36**
 - Open feedback queue: **2 skipped items**
   - `781cb99b` — screen time of selected apps (IMPOSSIBLE in PWA; needs native iOS app)
   - `20583841` — duplicate Today section glitch (couldn't reproduce; SW cache bump may resolve)

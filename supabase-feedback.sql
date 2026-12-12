@@ -1,4 +1,7 @@
 -- Run once in Supabase SQL editor.
+-- NOTE: the anon read/update/delete policies below were replaced in v1.0.3 by
+-- supabase-admin-auth.sql (admin-only access via Supabase Auth). Run that file
+-- after this one.
 -- Creates the feedback table for in-app submissions and the policies that let
 -- the admin dashboard (admin.html) read + delete with the public anon key.
 
